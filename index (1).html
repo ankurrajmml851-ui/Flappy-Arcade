@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Flappy Arcade</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#101827">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden}
+#game{width:min(100vw,440px);height:min(100dvh,760px);position:relative;overflow:hidden;background:#78d8ef}
+canvas{width:100%;height:100%;display:block}
+.top{position:absolute;top:10px;left:8px;right:8px;display:flex;justify-content:space-between;gap:5px;z-index:3}
+.top button,.menu button{border:0;border-radius:10px;padding:10px 11px;font-weight:bold;background:#172b45;color:white;box-shadow:0 3px 0 #091523}
+.top button:active,.menu button:active{transform:translateY(2px);box-shadow:none}
+#score{position:absolute;top:65px;left:0;right:0;text-align:center;font-size:42px;font-weight:900;color:white;text-shadow:2px 3px #35485c;z-index:2}
+#coinHud{position:absolute;top:116px;right:12px;z-index:4;background:#172b45dd;color:#ffe16b;border:2px solid #ffe16b;border-radius:20px;padding:7px 11px;font-weight:900;font-size:16px;pointer-events:none}
+#overlay{position:absolute;inset:0;background:#071323b8;display:flex;align-items:center;justify-content:center;z-index:5}
+.menu{background:#172b45;border:3px solid #f5d35b;border-radius:18px;padding:22px;width:88%;max-height:82%;overflow:auto;text-align:center;box-shadow:0 8px 25px #0008}
+.menu h1{margin:0 0 8px;color:#ffe16b}
+.menu button{margin:5px;background:#f5c842;color:#172b45;font-size:15px;padding:12px 15px}
+.menu button.secondary{background:#40c5e8;color:#082438}
+.menu button:disabled{opacity:.4}
+.hidden{display:none!important}
+.small{font-size:13px;color:#d5e5f1}
+.coins{color:#ffe16b;font-weight:bold}
+.shopTabs{display:flex;justify-content:center;gap:8px;margin:10px 0}
+.shopTabs button{flex:1}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.item{background:#263f5c;border:2px solid #496581;border-radius:10px;padding:8px;min-width:0}
+.item canvas{width:100%;height:62px;background:#b5e9f4;border-radius:6px}
+.item b{display:block;font-size:12px;margin:4px 0}
+.item button{padding:7px 5px;font-size:11px;width:100%;margin:2px 0}
+.mission{background:#263f5c;border-radius:10px;padding:11px;margin:10px 0;text-align:left}
+.mission b{display:block}
+.bar{height:10px;background:#101c2c;border-radius:10px;overflow:hidden;margin:8px 0}
+.bar span{height:100%;display:block;background:#58df8b;width:0}
+.mission button{float:right;padding:7px 10px;font-size:12px;margin-top:-3px}
+.clear{clear:both}
+#hint{position:absolute;bottom:42px;left:0;right:0;text-align:center;color:white;font-weight:bold;text-shadow:1px 2px #333;z-index:2;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="c" width="400" height="700"></canvas>
+<div class="top">
+<button onclick="openShop()">🛒 Shop</button>
+<button onclick="openMissions()">🎯 Missions</button>
+<button onclick="toggleSound()" id="soundBtn">🔊 Sound ON</button>
+</div>
+<div id="score">0</div>
+<div id="coinHud">🪙 <span id="coinHudText">0</span></div>
+<div id="hint">Tap anywhere to fly</div>
+<div id="overlay">
+<div class="menu" id="mainMenu">
+<h1>FLAPPY ARCADE</h1>
+<p>Fly through the obstacles!</p>
+<p class="coins">🪙 Coins: <span id="coinText">0</span></p>
+<button onclick="startGame()">▶ PLAY</button><br>
+<button class="secondary" onclick="openShop()">🛒 SKIN SHOP</button>
+<button class="secondary" onclick="openMissions()">🎯 DAILY MISSIONS</button>
+<p class="small">Tap the screen or press Space to flap.</p>
+</div>
+</div>
+</div>
+<script>
+const canvas=document.getElementById("c"),ctx=canvas.getContext("2d");
+const W=400,H=700;
+const birdNames=["Classic","Fire","Ice","Lime","Gold","Violet","Ocean","Rose","Shadow","Candy","Sunset","Mint","Ruby","Galaxy","Lava","Sky","Toxic","Silver","Neon","Pumpkin","Royal","Cotton","Storm","Pearl","Cyber"];
+const birdColors=["#ffd43b","#ff5722","#69d9ff","#8be04d","#ffd700","#a46bff","#168bd1","#ff78ad","#303746","#ff78ef","#ff914d","#55e0ae","#dc334b","#5544aa","#d83c1d","#8ad9ff","#b8f238","#bec9d8","#00f0ff","#ff9b27","#7546c8","#fff1da","#647a9c","#f5f5f5","#20c6c9"];
+const obsNames=["Classic Pipe","Wood","Iron","Bamboo","Brick","Candy","Ice","Gold","Stone","Neon","Lava","Crystal","Toxic","Royal","Steel","Coral","Camo","Cyber","Marble","Fire","Ocean","Purple","Desert","Silver","Galaxy"];
+const obsColors=["#38ad42","#9b6339","#8b9ba8","#91b94e","#a84b35","#ef79b5","#8bdfff","#e5b52d","#777d87","#00c9bd","#e34a23","#9c8cff","#a5d92d","#7547b6","#596b7c","#f27e78","#61764a","#20b6d0","#d7d2c8","#ff6b32","#248ec0","#a35ad1","#c59a62","#b8c3cf","#473a85"];
+let save={coins:0,bird:0,obstacle:0,unlockedBird:[0],unlockedObs:[0],best:0};
+const SAVEKEY="flappyArcadeSave";
+let daily={date:"",total:0,bestRun:0,claimed:[false,false,false]};
+function today(){let d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()}
+function load(){
+ try{let x=JSON.parse(localStorage.getItem(SAVEKEY));if(x)save={...save,...x}}catch(e){}
+ try{let d=JSON.parse(localStorage.getItem("flappyDaily"));if(d)daily={...daily,...d}}catch(e){}
+ if(daily.date!==today())daily={date:today(),total:0,bestRun:0,claimed:[false,false,false]};
+ save.unlockedBird=save.unlockedBird||[0];save.unlockedObs=save.unlockedObs||[0];
+ save.unlockedBird=[...new Set([0,...save.unlockedBird])];save.unlockedObs=[...new Set([0,...save.unlockedObs])];
+ saveGame();updateCoins();
+}
+function saveGame(){localStorage.setItem(SAVEKEY,JSON.stringify(save));localStorage.setItem("flappyDaily",JSON.stringify(daily));updateCoins()}
+function updateCoins(){
+ const menuCoin=document.getElementById("coinText");
+ const hudCoin=document.getElementById("coinHudText");
+ if(menuCoin)menuCoin.textContent=save.coins;
+ if(hudCoin)hudCoin.textContent=save.coins;
+}
+function safeSave(){
+ try{saveGame()}catch(e){console.warn("Save issue:",e);updateCoins()}
+}
+
+let state="menu",bird={x:95,y:320,v:0},pipes=[],score=0,frame=0,particles=[],shake=0;
+let groundOffset=0,pipeGap=175,pipeW=68;
+const gravity=.38,flapPower=-7.2;
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+function drawBackground(){
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#65cce9");g.addColorStop(1,"#d4f5e7");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#ffffffaa";
+ for(let i=0;i<5;i++){let x=((i*115-frame*.25)%500+500)%500-50;ctx.beginPath();ctx.arc(x,120+i%3*65,22,0,7);ctx.arc(x+25,115+i%3*65,28,0,7);ctx.arc(x+52,125+i%3*65,19,0,7);ctx.fill()}
+ ctx.fillStyle="#8bd16b";ctx.beginPath();ctx.moveTo(0,550);for(let x=0;x<=400;x+=40)ctx.lineTo(x,535+Math.sin(x*.03+frame*.01)*15);ctx.lineTo(400,700);ctx.lineTo(0,700);ctx.fill();
+ rect(0,625,W,75,"#d6a75b");rect(0,625,W,8,"#6dbb45");
+ for(let x=-(groundOffset%30);x<W;x+=30){rect(x,642,16,4,"#b78642");rect(x+12,665,12,4,"#b78642")}
+}
+function drawBirdShape(c,index,x,y,s){
+ c.save();c.translate(x,y);c.scale(s,s);
+ let col=birdColors[index%25];
+ c.fillStyle="#0003";c.beginPath();c.ellipse(0,5,20,15,0,0,7);c.fill();
+ c.fillStyle=col;c.beginPath();c.ellipse(0,0,20,15,0,0,7);c.fill();
+ c.fillStyle="#fff";c.beginPath();c.arc(9,-6,6,0,7);c.fill();
+ c.fillStyle="#17202c";c.beginPath();c.arc(11,-6,2.5,0,7);c.fill();
+ c.fillStyle="#ff9c26";c.beginPath();c.moveTo(17,0);c.lineTo(30,5);c.lineTo(17,9);c.fill();
+ c.fillStyle="#fff9";c.beginPath();c.ellipse(-5,5,8,5,-.4,0,7);c.fill();
+ if(index%5===1){c.fillStyle="#ffdd42";c.beginPath();c.moveTo(-10,-12);c.lineTo(-5,-24);c.lineTo(1,-12);c.fill()}
+ if(index%5===2){c.strokeStyle="#eaffff";c.lineWidth=3;c.beginPath();c.arc(0,0,23,3.4,5.8);c.stroke()}
+ if(index%5===3){c.fillStyle="#222";c.fillRect(-10,-18,20,4)}
+ if(index%5===4){c.fillStyle="#fff5";c.beginPath();c.arc(-4,-4,4,0,7);c.fill()}
+ c.restore();
+}
+function drawObstacle(x,top,bottom){
+ let i=save.obstacle%25,col=obsColors[i];
+ function pillar(y,h,flip){
+  rect(x,y,pipeW,h,col);rect(x+7,y,8,h,"#ffffff25");rect(x+pipeW-8,y,8,h,"#0003");
+  if(i%4===1){for(let k=y+12;k<y+h;k+=25)rect(x,k,pipeW,4,"#5c351e")}
+  if(i%4===2){for(let k=y+8;k<y+h;k+=18)rect(x,k,pipeW,3,"#dce8ef")}
+  if(i%4===3){for(let k=y+8;k<y+h;k+=20)rect(x+8,k,pipeW-16,3,"#e7ff9a")}
+  if(i%4===0){for(let k=y+8;k<y+h;k+=22)rect(x+8,k,pipeW-16,4,"#ffffff25")}
+  rect(x-5,flip?y+h-24:y-4,pipeW+10,24,col);rect(x-5,flip?y+h-24:y-4,pipeW+10,4,"#ffffff55");
+ }
+ pillar(0,top+24,true);pillar(bottom,H-bottom,false);
+}
+function draw(){
+ ctx.save();if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.88}
+ drawBackground();
+ for(let p of pipes)drawObstacle(p.x,p.top,p.bottom);
+ for(let p of pipes){if(p.coin&&!p.coin.collected)drawCoin(p.coin.x,p.coin.y)}
+ drawBirdShape(ctx,save.bird,bird.x,bird.y,1);
+ for(let a of particles){ctx.globalAlpha=Math.max(0,a.life/35);ctx.fillStyle=a.color;ctx.beginPath();ctx.arc(a.x,a.y,a.size,0,7);ctx.fill();ctx.globalAlpha=1}
+ ctx.restore();
+}
+function newPipe(x){
+ let top=90+Math.random()*300;
+ return{x,top,bottom:top+pipeGap,passed:false,coin:{x:x+pipeW/2+12,y:top+pipeGap/2+(Math.random()-.5)*38,collected:false,spin:Math.random()*6}};
+}
+function drawCoin(x,y){
+ const pulse=0.78+Math.abs(Math.sin(frame*.12))*.22;
+ ctx.save();ctx.translate(x,y);ctx.scale(pulse,1);
+ ctx.shadowColor="#ffb900";ctx.shadowBlur=12;
+ ctx.fillStyle="#ffcf28";ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();
+ ctx.shadowBlur=0;ctx.strokeStyle="#fff2a6";ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle="#a96500";ctx.font="bold 15px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("$",0,1);
+ ctx.restore();
+}
+function startGame(){
+ closeOverlay();state="playing";score=0;bird={x:95,y:320,v:0};pipes=[newPipe(430),newPipe(660)];particles=[];frame=0;
+ document.getElementById("score").textContent="0";document.getElementById("hint").textContent="";
+ music.start();flap();
+}
+function flap(){if(state!=="playing")return;bird.v=flapPower;sfx.flap()}
+function passObstacle(){
+ score++;save.best=Math.max(save.best,score);
+ daily.total++;daily.bestRun=Math.max(daily.bestRun,score);
+ safeSave();sfx.score();document.getElementById("score").textContent=score;
+}
+function explode(){
+ if(state!=="playing")return;
+ state="dead";music.stop();shake=15;sfx.crash();
+ for(let i=0;i<35;i++){let a=Math.random()*Math.PI*2,v=1+Math.random()*5;particles.push({x:bird.x,y:bird.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,size:2+Math.random()*5,life:35,color:["#ffdf4d","#ff6a35","#fff","#ff3d6e"][i%4]})}
+ setTimeout(()=>{if(state==="dead")showGameOver()},550);
+}
+function showGameOver(){showOverlay(`<h1>GAME OVER</h1><h2>Score: ${score}</h2><p>Best: ${save.best}</p><p class="coins">🪙 ${save.coins} coins</p><button onclick="startGame()">↻ PLAY AGAIN</button><br><button class="secondary" onclick="showMain()">MAIN MENU</button>`)}
+function update(){
+ frame++;
+ if(state==="playing"){
+  bird.v+=gravity;bird.y+=bird.v;groundOffset+=3;
+  for(let p of pipes){
+   p.x-=3;
+   if(p.coin&&!p.coin.collected){
+    p.coin.x-=3;
+    const dx=bird.x-p.coin.x,dy=bird.y-p.coin.y;
+    if(Math.hypot(dx,dy)<25){
+     p.coin.collected=true;save.coins+=1;safeSave();sfx.coin();
+    }
+   }
+   if(!p.passed&&p.x+pipeW<bird.x){p.passed=true;passObstacle()}
+   if(state==="playing"&&bird.x+15>p.x&&bird.x-15<p.x+pipeW&&(bird.y-12<p.top||bird.y+12>p.bottom))explode();
+  }
+  if(pipes[pipes.length-1].x<230)pipes.push(newPipe(430));
+  pipes=pipes.filter(p=>p.x>-90);
+  if(bird.y>612||bird.y<0)explode();
+ }
+ for(let a of particles){a.x+=a.vx;a.y+=a.vy;a.vy+=.12;a.life--}
+ particles=particles.filter(a=>a.life>0);
+ draw();requestAnimationFrame(update);
+}
+function showOverlay(html){let o=document.getElementById("overlay");o.innerHTML='<div class="menu">'+html+'</div>';o.classList.remove("hidden")}
+function closeOverlay(){document.getElementById("overlay").classList.add("hidden")}
+function showMain(){state="menu";music.stop();showOverlay(`<h1>FLAPPY ARCADE</h1><p>Fly through the obstacles!</p><p class="coins">🪙 Coins: ${save.coins}</p><button onclick="startGame()">▶ PLAY</button><br><button class="secondary" onclick="openShop()">🛒 SKIN SHOP</button><button class="secondary" onclick="openMissions()">🎯 DAILY MISSIONS</button><p class="small">Tap anywhere or press Space to flap.</p>`)}
+function openShop(){
+ state=state==="playing"?"playing":"menu";
+ showOverlay(`<h1>SKIN SHOP</h1><p class="coins">🪙 Coins: ${save.coins}</p><div class="shopTabs"><button onclick="shopTab('bird')">🐤 Birds</button><button onclick="shopTab('obs')">🟩 Obstacles</button></div><div id="shopItems" class="items"></div><button class="secondary" onclick="showMain()">BACK</button>`);
+ shopTab("bird");
+}
+function shopTab(type){
+ let el=document.getElementById("shopItems");if(!el)return;
+ let names=type==="bird"?birdNames:obsNames,colors=type==="bird"?birdColors:obsColors,unlocked=type==="bird"?save.unlockedBird:save.unlockedObs,selected=type==="bird"?save.bird:save.obstacle;
+ el.innerHTML="";
+ names.forEach((name,i)=>{
+  let cost=i===0?0:50+i*15,owned=unlocked.includes(i);
+  let d=document.createElement("div");d.className="item";
+  let cv=document.createElement("canvas");cv.width=110;cv.height=62;let cc=cv.getContext("2d");
+  cc.fillStyle="#b5e9f4";cc.fillRect(0,0,110,62);
+  if(type==="bird")drawBirdShape(cc,i,55,32,1.15);
+  else{cc.fillStyle=colors[i];cc.fillRect(28,5,54,52);cc.fillStyle="#ffffff55";for(let y=10;y<60;y+=12)cc.fillRect(32,y,46,3)}
+  d.appendChild(cv);let b=document.createElement("b");b.textContent=name;d.appendChild(b);
+  let btn=document.createElement("button");btn.textContent=selected===i?"SELECTED":owned?"SELECT":"🪙 "+cost;
+  btn.onclick=()=>{
+   if(owned){if(type==="bird")save.bird=i;else save.obstacle=i}
+   else if(save.coins>=cost){save.coins-=cost;unlocked.push(i);if(type==="bird")save.bird=i;else save.obstacle=i}
+   else{alert("Not enough coins!");return}
+   safeSave();shopTab(type);
+  };
+  d.appendChild(btn);el.appendChild(d);
+ });
+}
+function openMissions(){
+ state=state==="playing"?"playing":"menu";
+ let missions=[{name:"Pass 40 obstacles in total",target:40,progress:daily.total,reward:80},{name:"Pass 35 obstacles in one run",target:35,progress:daily.bestRun,reward:100},{name:"Pass 22 obstacles in one run",target:22,progress:daily.bestRun,reward:60}];
+ let html=`<h1>🎯 DAILY MISSIONS</h1><p class="small">Missions reset every day.</p><p class="coins">🪙 Coins: ${save.coins}</p>`;
+ missions.forEach((m,i)=>{
+  let done=m.progress>=m.target,claimed=daily.claimed[i];
+  html+=`<div class="mission"><b>${m.name}</b><span class="small">${Math.min(m.progress,m.target)} / ${m.target} · Reward: 🪙 ${m.reward}</span><div class="bar"><span style="width:${Math.min(100,m.progress/m.target*100)}%"></span></div><button ${!done||claimed?"disabled":""} onclick="claimMission(${i})">${claimed?"CLAIMED":done?"CLAIM":"LOCKED"}</button><div class="clear"></div></div>`;
+ });
+ html+=`<button class="secondary" onclick="showMain()">BACK</button>`;showOverlay(html);
+}
+function claimMission(i){
+ let targets=[40,35,22],rewards=[80,100,60],progress=[daily.total,daily.bestRun,daily.bestRun];
+ if(daily.claimed[i]||progress[i]<targets[i])return;
+ daily.claimed[i]=true;save.coins+=rewards[i];safeSave();sfx.reward();openMissions();
+}
+
+/* ================= AUDIO ================= */
+let audioCtx=null,soundOn=true;
+function ensureAudio(){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return null;
+  if(!audioCtx)audioCtx=new AC();
+  if(audioCtx.state==="suspended")audioCtx.resume().catch(()=>{});
+  return audioCtx;
+ }catch(e){return null}
+}
+function tone(freq,dur,wave="sine",vol=.15,slideTo=null,delay=0){
+ if(!soundOn)return;
+ const ac=ensureAudio();if(!ac)return;
+ const play=()=>{
+  try{
+   const t=ac.currentTime+delay;
+   const o=ac.createOscillator(),g=ac.createGain();
+   o.type=wave;o.frequency.setValueAtTime(freq,t);
+   if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+   g.gain.setValueAtTime(.0001,t);
+   g.gain.linearRampToValueAtTime(vol,t+.01);
+   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+   o.connect(g);g.connect(ac.destination);
+   o.start(t);o.stop(t+dur+.03);
+  }catch(e){}
+ };
+ if(ac.state==="running")play();else ac.resume().then(play).catch(()=>{});
+}
+function noise(dur=.3,vol=.25){
+ if(!soundOn)return;
+ const ac=ensureAudio();if(!ac)return;
+ try{
+  const n=Math.floor(ac.sampleRate*dur),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=ac.createBufferSource(),g=ac.createGain();
+  s.buffer=buf;g.gain.value=vol;s.connect(g);g.connect(ac.destination);s.start();
+ }catch(e){}
+}
+const sfx={
+ flap(){tone(420,.12,"triangle",.14,720)},
+ score(){tone(660,.08,"square",.06);tone(990,.1,"square",.06,null,.08)},
+ coin(){tone(988,.08,"triangle",.15);tone(1319,.18,"triangle",.15,null,.08)},
+ crash(){noise(.4,.3);tone(220,.4,"sawtooth",.15,50)},
+ click(){tone(600,.05,"triangle",.1)},
+ reward(){[523,659,784,1047].forEach((f,i)=>tone(f,.15,"triangle",.14,null,i*.09))}
+};
+const music={
+ on:false,timer:null,step:0,
+ melody:[523,659,784,659,587,698,880,698,523,659,784,1047,988,784,659,587],
+ bass:[131,131,175,175,196,196,131,131],
+ start(){
+  if(this.on||!soundOn)return;
+  this.on=true;
+  this.timer=setInterval(()=>this.tick(),260);
+ },
+ stop(){
+  this.on=false;
+  clearInterval(this.timer);
+  this.timer=null;
+ },
+ tick(){
+  const i=this.step++;
+  tone(this.melody[i%16],.22,"sine",.05);
+  if(i%2===0)tone(this.bass[Math.floor(i/2)%8],.45,"triangle",.07);
+ }
+};
+function toggleSound(){
+ soundOn=!soundOn;
+ const btn=document.getElementById("soundBtn");
+ if(btn)btn.textContent=soundOn?"🔊 Sound ON":"🔇 Sound OFF";
+ if(soundOn){sfx.click();if(state==="playing")music.start()}
+ else music.stop();
+}
+function activateAudioFromGesture(){if(soundOn)ensureAudio()}
+document.addEventListener("pointerdown",activateAudioFromGesture);
+document.addEventListener("touchstart",activateAudioFromGesture,{passive:true});
+canvas.addEventListener("pointerdown",e=>{
+ activateAudioFromGesture();
+ if(state==="playing")flap();
+ else if(state==="menu")startGame();
+});
+document.addEventListener("keydown",e=>{if(e.code==="Space"||e.code==="ArrowUp"){e.preventDefault();activateAudioFromGesture();if(state==="playing")flap();else if(state==="menu")startGame()}});
+document.addEventListener("click",e=>{if(e.target.closest("button"))sfx.click()});
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)music.stop();
+ else if(state==="playing")music.start();
+});
+load();updateCoins();update();showMain();
+if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("service-worker.js").catch(()=>{})})}
+</script>
+</body>
+</html>
